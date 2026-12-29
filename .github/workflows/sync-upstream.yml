@@ -1,0 +1,41 @@
+name: sync-upstream
+
+# 定时把 LibreSpark/LibreTV 的 main 合并到本 fork 的 main。
+on:
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sync upstream main into fork main
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              const res = await github.rest.repos.mergeUpstream({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                branch: 'main',
+              });
+              core.info('merge-upstream: ' + res.status + ' ' + (res.data.message || ''));
+            } catch (err) {
+              if (err.status === 409) {
+                core.warning('upstream 与 fork 存在合并冲突，需要手动处理');
+                throw err;
+              }
+              if (err.status === 422 && /no changes|up.to.date/i.test(err.message || '')) {
+                core.info('already up to date');
+                return;
+              }
+              throw err;
+            }
